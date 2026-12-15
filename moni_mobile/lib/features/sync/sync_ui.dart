@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/config.dart';
+import '../notifications/notification_ingest.dart';
 import '../transactions/domain/models.dart';
 import '../transactions/providers.dart';
 import '../transactions/ui/widgets.dart';
@@ -55,14 +56,22 @@ Future<void> confirmAndSync(BuildContext context, WidgetRef ref) async {
   if (ok != true || !context.mounted) return;
 
   final messenger = ScaffoldMessenger.of(context);
+  // Los yapeos recibidos (notificaciones) se suben aunque falle el correo.
+  var received = 0;
+  try {
+    received = await ref.read(notificationIngestProvider).upload();
+  } catch (_) {}
   try {
     final r = await ref.read(emailSyncProvider.notifier).run();
     final parts = [
-      switch (r.inserted) {
-        0 => 'Sin movimientos nuevos',
-        1 => '1 movimiento nuevo',
-        _ => '${r.inserted} movimientos nuevos',
-      },
+      if (r.inserted > 0 || received == 0)
+        switch (r.inserted) {
+          0 => 'Sin movimientos nuevos',
+          1 => '1 movimiento nuevo',
+          _ => '${r.inserted} movimientos nuevos',
+        },
+      if (received > 0)
+        received == 1 ? '1 yapeo recibido' : '$received yapeos recibidos',
       if (r.errors > 0)
         r.errors == 1 ? '1 correo no se entendió' : '${r.errors} correos no se entendieron',
     ];

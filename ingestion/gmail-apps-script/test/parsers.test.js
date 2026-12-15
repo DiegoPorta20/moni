@@ -85,3 +85,29 @@ test('correo que no es movimiento', () => {
   const r = parseBankEmail(email('Bienvenido a BCP', 'Gracias por ser cliente.'));
   assert.deepEqual(r, { ok: false, reason: 'unknown-type' });
 });
+
+// Correo real de Yape (diciembre 2026), con los datos sensibles ya enmascarados por Yape.
+const yapeSubject = 'Por tu seguridad, te notificaremos por cada yapeo que realices';
+const yapeFields = [
+  ['Monto de yapeo*', 'S/ 10.00'],
+  ['Yapero', 'Diego Por*'],
+  ['Tu número de celular', 'XXXXXXXXX606'],
+  ['Fecha y Hora de la operación', '14 diciembre 2026 - 09:02 p. m.'],
+  ['Celular del Beneficiario', 'XXXXXXXXX919'],
+  ['Nombre del Beneficiario', 'Madian Cor*'],
+  ['Nº de operación', '34429546'],
+];
+const yapeIntro = '¡Hola, Diego Por*!\n¡Acabas de yapear exitosamente!\n';
+
+for (const [layout, sep] of [['valor en la línea siguiente', '\n'], ['valor en la misma línea', ' ']]) {
+  test(`yapeo enviado (formato real, ${layout}): gasto confirmado`, () => {
+    const body = yapeIntro + yapeFields.map(([k, v]) => k + sep + v).join('\n');
+    const r = parseBankEmail(email(yapeSubject, body));
+    assert.equal(r.ok, true);
+    assert.equal(r.tx.type, 'expense');
+    assert.equal(r.tx.amount, 10);
+    assert.equal(r.tx.currency, 'PEN');
+    assert.equal(r.tx.counterparty, 'Madian Cor');
+    assert.equal(r.tx.status, 'confirmed');
+  });
+}

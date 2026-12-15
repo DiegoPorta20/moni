@@ -158,7 +158,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final categories = (ref.watch(categoriesProvider).value ?? const <Category>[])
         .where((c) => c.type == _type)
         .toList();
-    final fromEmail = tx?.source == TxSource.email;
+    // Llegó solo (por correo o por notificación de Yape), no a mano.
+    final fromEmail = tx != null && tx.source != TxSource.manual;
+    final fromNotification = tx?.source == TxSource.notification;
 
     return Scaffold(
       appBar: AppBar(
@@ -181,12 +183,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [
-            if (fromEmail && tx?.rawSubject != null) ...[
+            if (fromEmail && tx.rawSubject != null) ...[
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.mail_outline),
-                  title: const Text('Detectado por correo'),
-                  subtitle: Text(tx!.rawSubject!),
+                  leading: Icon(fromNotification
+                      ? Icons.notifications_none
+                      : Icons.mail_outline),
+                  title: Text(fromNotification
+                      ? 'Detectado por notificación de Yape'
+                      : 'Detectado por correo'),
+                  subtitle: Text(tx.rawSubject!),
                 ),
               ),
               const SizedBox(height: 16),

@@ -14,6 +14,7 @@ var IGNORE_SUBJECT = /(promo|oferta|descuento|campa[ñn]a|sorteo|gana |beneficio
 /** Frases que indican dinero que ENTRA. */
 var INCOME_KEYWORDS = [
   /te yape[oó]/i,
+  /te yapearon/i,
   /recibiste/i,
   /has recibido/i,
   /te (han )?(enviado|transferido|depositado)/i,
@@ -26,6 +27,8 @@ var INCOME_KEYWORDS = [
 /** Frases que indican dinero que SALE. */
 var EXPENSE_KEYWORDS = [
   /yapeaste/i,
+  /acabas de yapear/i,
+  /cada yapeo que realices/i,
   /enviaste/i,
   /constancia de yapeo/i,
   /constancia de (pago|transferencia)/i,
@@ -40,7 +43,7 @@ var EXPENSE_KEYWORDS = [
 
 /** Etiquetas de campos en el cuerpo, por ejemplo "Monto: S/ 20.00". */
 var FIELD_LABELS = {
-  amount: /^(monto( total| enviado| de la operaci[oó]n| yapeado)?|importe|total)\b/i,
+  amount: /^(monto( total| enviado| de yapeo| de la operaci[oó]n| yapeado)?|importe|total)\b/i,
   counterparty: /^(destinatario|beneficiario|nombre del beneficiario|enviado a|para|comercio|establecimiento|empresa|remitente|ordenante|enviado por|de)\b/i,
 };
 
@@ -74,10 +77,14 @@ function findField_(lines, labelRe) {
     var line = lines[i];
     var m = labelRe.exec(line);
     if (!m) continue;
-    var after = line.slice(m[0].length);
+    // Yape marca algunas etiquetas con "*" (por ejemplo "Monto de yapeo*").
+    var after = line.slice(m[0].length).replace(/^\*+/, '');
     var hasSeparator = /^\s*[:\-]/.test(after);
     var startsWithAmount = new RegExp('^\\s*' + AMOUNT_RE.source, 'i').test(after);
-    if (after.trim() && !hasSeparator && !startsWithAmount) continue;
+    // Las etiquetas largas ("Nombre del Beneficiario") pueden ir seguidas del
+    // valor sin ":". Las cortas ("Para", "De") no, para no confundirlas con frases.
+    var longLabel = m[0].length >= 12;
+    if (after.trim() && !hasSeparator && !startsWithAmount && !longLabel) continue;
     var rest = after.replace(/^\s*[:\-]\s*/, '').trim();
     if (rest) return rest;
     if (i + 1 < lines.length) return lines[i + 1];
@@ -104,7 +111,8 @@ function detectType_(subject, body) {
 
 function cleanCounterparty_(value) {
   if (!value) return null;
-  var v = value.replace(AMOUNT_RE, '').replace(/\s{2,}/g, ' ').trim();
+  // Quita el monto y el "*" con que Yape enmascara los nombres ("Madian Cor*").
+  var v = value.replace(AMOUNT_RE, '').replace(/\*+/g, '').replace(/\s{2,}/g, ' ').trim();
   // Descarta valores que son solo números (cuentas, celulares enmascarados).
   if (v.length < 2 || /^[\d*\s\-]+$/.test(v)) return null;
   return v.slice(0, 120);

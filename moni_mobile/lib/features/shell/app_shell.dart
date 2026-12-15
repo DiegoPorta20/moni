@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../notifications/notification_ingest.dart';
 import '../settings/settings_screen.dart';
 import '../stats/stats_screen.dart';
 import '../transactions/providers.dart';
@@ -16,10 +17,47 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver {
   int _index = 0;
 
   void _go(int index) => setState(() => _index = index);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _uploadReceivedYapeos());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // Al volver de los ajustes de Android, el permiso pudo haber cambiado.
+    ref.invalidate(notificationAccessProvider);
+    _uploadReceivedYapeos();
+  }
+
+  /// Sube los yapeos recibidos que el teléfono guardó mientras Moni estaba cerrada.
+  Future<void> _uploadReceivedYapeos() async {
+    int count;
+    try {
+      count = await ref.read(notificationIngestProvider).upload();
+    } catch (_) {
+      return; // Sin internet: se reintenta la próxima vez.
+    }
+    if (count == 0 || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(count == 1
+          ? '1 yapeo recibido registrado'
+          : '$count yapeos recibidos registrados'),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {

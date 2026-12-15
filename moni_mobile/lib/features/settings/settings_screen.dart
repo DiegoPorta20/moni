@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config.dart';
 import '../categories/categories_screen.dart';
+import '../notifications/notification_ingest.dart';
 import '../sync/email_sync.dart';
 import '../sync/sync_ui.dart';
 import '../transactions/providers.dart';
@@ -111,6 +112,10 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ]),
+              if (NotificationBridge.isSupported) ...[
+                const _GroupLabel('Yapeos recibidos'),
+                _Group(children: const [_NotificationAccessTile()]),
+              ],
               const _GroupLabel('Organización'),
               _Group(children: [
                 ListTile(
@@ -135,6 +140,59 @@ class SettingsScreen extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Interruptor para leer las notificaciones de Yape (solo Android).
+class _NotificationAccessTile extends ConsumerWidget {
+  const _NotificationAccessTile();
+
+  Future<void> _explainAndOpen(BuildContext context, bool enabled) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.notifications_active_outlined),
+        title: Text(enabled ? 'Desactivar lectura' : 'Leer yapeos recibidos'),
+        content: Text(enabled
+            ? 'En la pantalla siguiente, desactiva Moni. Los yapeos que recibas '
+                'después ya no se registrarán solos.'
+            : 'Yape no manda correo cuando te yapean, solo una notificación. '
+                'Moni puede leerla y registrar el ingreso sola.\n\n'
+                'Moni solo guarda las notificaciones de Yape; las de otras apps '
+                'se descartan.\n\n'
+                'En la pantalla siguiente, activa Moni. Si aparece como '
+                '"Ajuste restringido", ve a Ajustes > Apps > Moni > ⋮ > '
+                'Permitir ajustes restringidos y vuelve a intentarlo.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Abrir ajustes'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await NotificationBridge.openSettings();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(notificationAccessProvider).value ?? false;
+    return ListTile(
+      leading: const Icon(Icons.notifications_none),
+      title: const Text('Leer notificaciones de Yape'),
+      subtitle: Text(enabled
+          ? 'Activo: los yapeos que recibas se registran solos'
+          : 'Desactivado: toca para activarlo'),
+      trailing: Switch(
+        value: enabled,
+        onChanged: (_) => _explainAndOpen(context, enabled),
+      ),
+      onTap: () => _explainAndOpen(context, enabled),
     );
   }
 }

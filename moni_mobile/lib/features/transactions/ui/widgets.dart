@@ -69,8 +69,13 @@ class TransactionTile extends StatelessWidget {
       ),
       subtitle: Row(
         children: [
-          if (tx.source == TxSource.email) ...[
-            Icon(Icons.mail_outline, size: 12, color: theme.colorScheme.outline),
+          if (tx.source != TxSource.manual) ...[
+            Icon(
+                tx.source == TxSource.email
+                    ? Icons.mail_outline
+                    : Icons.notifications_none,
+                size: 12,
+                color: theme.colorScheme.outline),
             const SizedBox(width: 4),
           ],
           Flexible(

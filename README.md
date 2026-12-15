@@ -170,6 +170,22 @@ flutter build apk --release --dart-define-from-file=config.json
 porque la protección real la dan las políticas RLS: sin iniciar sesión no se puede
 leer nada.
 
+## Yapeos recibidos (notificaciones de Android)
+
+Yape solo manda correo cuando tú yapeas. Los yapeos que recibes llegan como
+notificación, así que Moni los lee del celular:
+
+1. En Supabase, ejecuta `backend/supabase/migrations/0003_notification_source.sql`.
+2. En la app: **Ajustes > Yapeos recibidos > Leer notificaciones de Yape** y activa Moni.
+   Si Android lo muestra como "Ajuste restringido" (APK instalado fuera de Play Store):
+   **Ajustes > Apps > Moni > ⋮ > Permitir ajustes restringidos** y vuelve a intentarlo.
+3. Desde ahí, cada yapeo recibido se guarda en el teléfono y se sube al abrir la app
+   o al sincronizar, como **ingreso**, sin duplicarse.
+
+Solo se guardan las notificaciones de Yape, y solo se suben las de dinero recibido.
+El parser está en `moni_mobile/lib/features/notifications/yape_notification_parser.dart`
+y sus tests en `moni_mobile/test/yape_notification_parser_test.dart`.
+
 ## Ajustar el parser con tus correos reales
 
 Las reglas de `Parsers.js` se basan en formatos típicos de correos bancarios peruanos,

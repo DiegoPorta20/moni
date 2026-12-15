@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 enum TxType { income, expense }
 
-enum TxSource { manual, email }
+enum TxSource { manual, email, notification }
 
 enum TxStatus { confirmed, review }
 

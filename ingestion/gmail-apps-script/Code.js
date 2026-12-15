@@ -128,7 +128,9 @@ function processSince_(cursorMs) {
         stats.skipped++;
       } else {
         stats.errors++;
-        m.getThread().addLabel(GmailApp.getUserLabelByName(ERROR_LABEL));
+        // Crea la etiqueta si falta (por ejemplo, si no se ejecutó setup).
+        var errorLabel = GmailApp.getUserLabelByName(ERROR_LABEL) || GmailApp.createLabel(ERROR_LABEL);
+        m.getThread().addLabel(errorLabel);
         Logger.log('No entendí "%s" (%s)', m.getSubject(), result.reason);
       }
       maxMs = Math.max(maxMs, m.getDate().getTime());
