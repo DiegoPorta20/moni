@@ -27,7 +27,18 @@ class HomeScreen extends ConsumerWidget {
       slivers: [
         const SliverAppBar(
           pinned: true,
-          title: Text('Moni'),
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image(
+                image: AssetImage('assets/brand/moni_logo.png'),
+                width: 28,
+                height: 28,
+              ),
+              SizedBox(width: 10),
+              Text('Moni'),
+            ],
+          ),
           actions: [SyncIconButton(), SizedBox(width: 12)],
         ),
         const SliverToBoxAdapter(child: MonthSelector()),

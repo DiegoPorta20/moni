@@ -55,8 +55,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.account_balance_wallet_rounded,
-                      size: 52, color: theme.colorScheme.primary),
+                  Center(
+                    child: Image.asset('assets/brand/moni_logo.png',
+                        width: 72, height: 72),
+                  ),
                   const SizedBox(height: 16),
                   Text('Moni',
                       textAlign: TextAlign.center,
