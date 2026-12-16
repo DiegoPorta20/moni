@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/config.dart';
 import '../categories/categories_screen.dart';
 import '../notifications/notification_ingest.dart';
-import '../sync/email_sync.dart';
+import '../notifications/captured_notifications_screen.dart';
 import '../sync/sync_ui.dart';
 import '../transactions/providers.dart';
 import '../transactions/ui/review_screen.dart';
 
-/// Pestaña Ajustes: cuenta, correos y organización.
+/// Pestaña Ajustes: cuenta, Interbank y organización.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -39,7 +38,7 @@ class SettingsScreen extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final email = ref.watch(supabaseProvider).auth.currentUser?.email ?? '';
     final pending = ref.watch(pendingReviewProvider).length;
-    final syncing = ref.watch(emailSyncProvider).running;
+    final syncing = ref.watch(notificationSyncProvider).running;
 
     return CustomScrollView(
       slivers: [
@@ -80,20 +79,19 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const _GroupLabel('Correos'),
+              const _GroupLabel('Interbank'),
               _Group(children: [
+                if (NotificationBridge.isSupported) const _NotificationAccessTile(),
                 ListTile(
                   leading: const Icon(Icons.sync),
-                  title: const Text('Sincronizar correos'),
-                  subtitle: Text(AppConfig.isSyncConfigured
-                      ? 'Lee los correos nuevos de BCP y Yape'
-                      : 'Falta configurar MONI_SYNC_URL'),
+                  title: const Text('Sincronizar ahora'),
+                  subtitle: const Text('Sube los movimientos guardados en el teléfono'),
                   trailing: syncing
                       ? const SizedBox.square(
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.chevron_right),
-                  onTap: syncing ? null : () => confirmAndSync(context, ref),
+                  onTap: syncing ? null : () => syncNow(context, ref),
                 ),
                 ListTile(
                   leading: const Icon(Icons.fact_check_outlined),
@@ -111,11 +109,17 @@ class SettingsScreen extends ConsumerWidget {
                     MaterialPageRoute<void>(builder: (_) => const ReviewScreen()),
                   ),
                 ),
+                if (NotificationBridge.isSupported)
+                  ListTile(
+                    leading: const Icon(Icons.notes_outlined),
+                    title: const Text('Notificaciones capturadas'),
+                    subtitle: const Text('Lo que llegó de Interbank y cómo se entendió'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => const CapturedNotificationsScreen(),
+                    )),
+                  ),
               ]),
-              if (NotificationBridge.isSupported) ...[
-                const _GroupLabel('Yapeos recibidos'),
-                _Group(children: const [_NotificationAccessTile()]),
-              ],
               const _GroupLabel('Organización'),
               _Group(children: [
                 ListTile(
@@ -144,55 +148,24 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// Interruptor para leer las notificaciones de Yape (solo Android).
+/// Interruptor para leer las notificaciones de Interbank (solo Android).
 class _NotificationAccessTile extends ConsumerWidget {
   const _NotificationAccessTile();
-
-  Future<void> _explainAndOpen(BuildContext context, bool enabled) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.notifications_active_outlined),
-        title: Text(enabled ? 'Desactivar lectura' : 'Leer yapeos recibidos'),
-        content: Text(enabled
-            ? 'En la pantalla siguiente, desactiva Moni. Los yapeos que recibas '
-                'después ya no se registrarán solos.'
-            : 'Yape no manda correo cuando te yapean, solo una notificación. '
-                'Moni puede leerla y registrar el ingreso sola.\n\n'
-                'Moni solo guarda las notificaciones de Yape; las de otras apps '
-                'se descartan.\n\n'
-                'En la pantalla siguiente, activa Moni. Si aparece como '
-                '"Ajuste restringido", ve a Ajustes > Apps > Moni > ⋮ > '
-                'Permitir ajustes restringidos y vuelve a intentarlo.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Abrir ajustes'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) await NotificationBridge.openSettings();
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(notificationAccessProvider).value ?? false;
     return ListTile(
       leading: const Icon(Icons.notifications_none),
-      title: const Text('Leer notificaciones de Yape'),
+      title: const Text('Leer notificaciones'),
       subtitle: Text(enabled
-          ? 'Activo: los yapeos que recibas se registran solos'
+          ? 'Activo: Plin, tarjetas y transferencias se registran solos'
           : 'Desactivado: toca para activarlo'),
       trailing: Switch(
         value: enabled,
-        onChanged: (_) => _explainAndOpen(context, enabled),
+        onChanged: (_) => explainNotificationAccess(context, enabled: enabled),
       ),
-      onTap: () => _explainAndOpen(context, enabled),
+      onTap: () => explainNotificationAccess(context, enabled: enabled),
     );
   }
 }

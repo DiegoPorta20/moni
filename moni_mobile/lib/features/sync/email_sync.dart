@@ -1,3 +1,5 @@
+// Sin uso en la app desde que Moni lee las notificaciones de Interbank.
+// Se conserva para poder volver a sincronizar correos (ver README).
 import 'dart:async';
 import 'dart:convert';
 

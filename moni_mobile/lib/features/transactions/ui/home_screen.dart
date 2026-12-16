@@ -103,7 +103,7 @@ class HomeScreen extends ConsumerWidget {
                   child: EmptyState(
                     icon: Icons.receipt_long_outlined,
                     message: 'No hay movimientos este mes.\n'
-                        'Sincroniza tus correos o agrega uno a mano.',
+                        'Activa la lectura de notificaciones o agrega uno a mano.',
                   ),
                 )
               else

@@ -22,6 +22,11 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "readQueue" -> result.success(NotificationQueue.read(applicationContext))
+                    "readRecent" -> result.success(NotificationQueue.readRecent(applicationContext))
+                    "clearRecent" -> {
+                        NotificationQueue.clearRecent(applicationContext)
+                        result.success(null)
+                    }
                     "removeFromQueue" -> {
                         val ids = call.argument<List<String>>("ids") ?: emptyList()
                         NotificationQueue.remove(applicationContext, ids)

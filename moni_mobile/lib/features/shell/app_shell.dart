@@ -26,7 +26,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _uploadReceivedYapeos());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _uploadPending());
   }
 
   @override
@@ -40,22 +40,22 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     if (state != AppLifecycleState.resumed) return;
     // Al volver de los ajustes de Android, el permiso pudo haber cambiado.
     ref.invalidate(notificationAccessProvider);
-    _uploadReceivedYapeos();
+    _uploadPending();
   }
 
-  /// Sube los yapeos recibidos que el teléfono guardó mientras Moni estaba cerrada.
-  Future<void> _uploadReceivedYapeos() async {
+  /// Sube los movimientos de Interbank que el teléfono guardó mientras Moni estaba cerrada.
+  Future<void> _uploadPending() async {
     int count;
     try {
-      count = await ref.read(notificationIngestProvider).upload();
+      count = await ref.read(notificationSyncProvider.notifier).run();
     } catch (_) {
       return; // Sin internet: se reintenta la próxima vez.
     }
     if (count == 0 || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(count == 1
-          ? '1 yapeo recibido registrado'
-          : '$count yapeos recibidos registrados'),
+          ? '1 movimiento de Interbank registrado'
+          : '$count movimientos de Interbank registrados'),
     ));
   }
 

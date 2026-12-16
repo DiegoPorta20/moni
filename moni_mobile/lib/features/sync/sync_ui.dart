@@ -2,45 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/config.dart';
 import '../notifications/notification_ingest.dart';
 import '../transactions/domain/models.dart';
 import '../transactions/providers.dart';
 import '../transactions/ui/widgets.dart';
-import 'email_sync.dart';
 
-/// Pide confirmación y, si el usuario acepta, sincroniza los correos.
-Future<void> confirmAndSync(BuildContext context, WidgetRef ref) async {
-  if (!AppConfig.isSyncConfigured) {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.link_off),
-        title: const Text('Sincronización sin configurar'),
-        content: const Text(
-          'Agrega MONI_SYNC_URL (la URL de la aplicación web de Apps Script) '
-          'a config.json y vuelve a compilar la app. Los pasos están en el README.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Entendido'),
-          ),
-        ],
-      ),
-    );
+/// Sube los movimientos de Interbank guardados en el teléfono. Si falta el
+/// permiso de notificaciones, explica cómo activarlo.
+Future<void> syncNow(BuildContext context, WidgetRef ref) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (!NotificationBridge.isSupported) {
+    messenger.showSnackBar(const SnackBar(
+      content: Text('La lectura de notificaciones solo funciona en Android.'),
+    ));
+    return;
+  }
+  if (!await NotificationBridge.isEnabled()) {
+    if (context.mounted) await explainNotificationAccess(context, enabled: false);
     return;
   }
 
+  try {
+    final count = await ref.read(notificationSyncProvider.notifier).run();
+    messenger.showSnackBar(SnackBar(
+      content: Text(switch (count) {
+        0 => 'Sin movimientos nuevos.',
+        1 => '1 movimiento nuevo.',
+        _ => '$count movimientos nuevos.',
+      }),
+    ));
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(
+      content: Text('No se pudo sincronizar. Revisa tu internet e inténtalo de nuevo.'),
+    ));
+  }
+}
+
+/// Explica el permiso "Acceso a notificaciones" y abre los ajustes de Android.
+Future<void> explainNotificationAccess(BuildContext context, {required bool enabled}) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      icon: const Icon(Icons.mark_email_unread_outlined),
-      title: const Text('¿Sincronizar correos?'),
-      content: const Text(
-        'Se leerán los correos nuevos de BCP y Yape desde la última '
-        'sincronización. Puede tardar hasta un minuto.',
-      ),
+      icon: const Icon(Icons.notifications_active_outlined),
+      title: Text(enabled ? 'Desactivar lectura' : 'Leer notificaciones de Interbank'),
+      content: Text(enabled
+          ? 'En la pantalla siguiente, desactiva Moni. Los movimientos que hagas '
+              'después ya no se registrarán solos.'
+          : 'Interbank te avisa con una notificación cada vez que envías o recibes '
+              'un Plin, pagas con tarjeta o haces una transferencia. Moni la lee y '
+              'registra el movimiento sola.\n\n'
+              'Moni solo guarda las notificaciones de Interbank; las de otras apps '
+              'se descartan.\n\n'
+              'En la pantalla siguiente, activa Moni. Si aparece como '
+              '"Ajuste restringido", ve a Ajustes > Apps > Moni > ⋮ > '
+              'Permitir ajustes restringidos y vuelve a intentarlo.'),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
@@ -48,41 +63,12 @@ Future<void> confirmAndSync(BuildContext context, WidgetRef ref) async {
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Sincronizar'),
+          child: const Text('Abrir ajustes'),
         ),
       ],
     ),
   );
-  if (ok != true || !context.mounted) return;
-
-  final messenger = ScaffoldMessenger.of(context);
-  // Los yapeos recibidos (notificaciones) se suben aunque falle el correo.
-  var received = 0;
-  try {
-    received = await ref.read(notificationIngestProvider).upload();
-  } catch (_) {}
-  try {
-    final r = await ref.read(emailSyncProvider.notifier).run();
-    final parts = [
-      if (r.inserted > 0 || received == 0)
-        switch (r.inserted) {
-          0 => 'Sin movimientos nuevos',
-          1 => '1 movimiento nuevo',
-          _ => '${r.inserted} movimientos nuevos',
-        },
-      if (received > 0)
-        received == 1 ? '1 yapeo recibido' : '$received yapeos recibidos',
-      if (r.errors > 0)
-        r.errors == 1 ? '1 correo no se entendió' : '${r.errors} correos no se entendieron',
-    ];
-    messenger.showSnackBar(SnackBar(content: Text('${parts.join('. ')}.')));
-  } on SyncException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
-  } catch (_) {
-    messenger.showSnackBar(
-      const SnackBar(content: Text('No se pudo sincronizar. Inténtalo de nuevo.')),
-    );
-  }
+  if (ok == true) await NotificationBridge.openSettings();
 }
 
 /// Botón de sincronizar para la barra superior.
@@ -91,10 +77,10 @@ class SyncIconButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final running = ref.watch(emailSyncProvider).running;
+    final running = ref.watch(notificationSyncProvider).running;
     return IconButton.filledTonal(
-      tooltip: 'Sincronizar correos',
-      onPressed: running ? null : () => confirmAndSync(context, ref),
+      tooltip: 'Sincronizar',
+      onPressed: running ? null : () => syncNow(context, ref),
       icon: running
           ? const SizedBox.square(
               dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5))
@@ -103,7 +89,7 @@ class SyncIconButton extends ConsumerWidget {
   }
 }
 
-/// Tarjeta con el estado de la sincronización de correos.
+/// Tarjeta con el estado de la lectura de notificaciones de Interbank.
 class SyncCard extends ConsumerWidget {
   const SyncCard({super.key});
 
@@ -111,67 +97,84 @@ class SyncCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final sync = ref.watch(emailSyncProvider);
+    final sync = ref.watch(notificationSyncProvider);
+    final enabled = ref.watch(notificationAccessProvider).value ?? true;
     final all = ref.watch(transactionsProvider).value ?? const [];
-    final lastEmailTx = all.where((t) => t.source == TxSource.email).firstOrNull;
+    final lastTx = all.where((t) => t.source == TxSource.notification).firstOrNull;
 
     final String subtitle;
-    if (sync.running) {
-      subtitle = 'Leyendo tus correos…';
-    } else if (sync.lastResult != null) {
-      subtitle = 'Sincronizado a las ${DateFormat.Hm().format(sync.lastResult!.syncedAt)}';
-    } else if (lastEmailTx != null) {
-      subtitle = 'Último por correo: ${dayLabel(lastEmailTx.occurredAt).toLowerCase()}, '
-          '${DateFormat.Hm().format(lastEmailTx.occurredAt)}';
+    if (!NotificationBridge.isSupported) {
+      subtitle = 'Solo disponible en Android';
+    } else if (!enabled) {
+      subtitle = 'Toca para activar la lectura de notificaciones';
+    } else if (sync.running) {
+      subtitle = 'Subiendo movimientos…';
+    } else if (sync.lastSyncedAt != null) {
+      subtitle = 'Sincronizado a las ${DateFormat.Hm().format(sync.lastSyncedAt!)}';
+    } else if (lastTx != null) {
+      subtitle = 'Último: ${dayLabel(lastTx.occurredAt).toLowerCase()}, '
+          '${DateFormat.Hm().format(lastTx.occurredAt)}';
     } else {
-      subtitle = 'Trae tus movimientos de BCP y Yape';
+      subtitle = 'Plin, tarjetas y transferencias';
     }
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: enabled || !NotificationBridge.isSupported
+            ? null
+            : () => explainNotificationAccess(context, enabled: false),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: enabled ? scheme.secondaryContainer : scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                    enabled
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    size: 18,
+                    color: enabled
+                        ? scheme.onSecondaryContainer
+                        : scheme.onErrorContainer),
               ),
-              child: Icon(Icons.mail_outline,
-                  size: 18, color: scheme.onSecondaryContainer),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Correos bancarios', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 1),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline),
-                  ),
-                ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Interbank', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.tonalIcon(
-              onPressed: sync.running ? null : () => confirmAndSync(context, ref),
-              icon: sync.running
-                  ? const SizedBox.square(
-                      dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.sync, size: 16),
-              label: const Text('Sincronizar'),
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+              const SizedBox(width: 8),
+              FilledButton.tonalIcon(
+                onPressed: sync.running ? null : () => syncNow(context, ref),
+                icon: sync.running
+                    ? const SizedBox.square(
+                        dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync, size: 16),
+                label: const Text('Sincronizar'),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

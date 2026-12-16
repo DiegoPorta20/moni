@@ -26,11 +26,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Lee las notificaciones de Yape para registrar los yapeos recibidos.
+        <!-- Lee las notificaciones de Interbank (Plin, tarjetas, transferencias).
              Solo se activa si el usuario da "Acceso a notificaciones". -->
         <service
             android:name=".MoniNotificationListener"
-            android:label="Moni: yapeos recibidos"
+            android:label="Moni: movimientos de Interbank"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

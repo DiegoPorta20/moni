@@ -5,7 +5,7 @@ import '../providers.dart';
 import 'transaction_form_screen.dart';
 import 'widgets.dart';
 
-/// Movimientos detectados por correo que el parser no pudo completar con seguridad.
+/// Movimientos detectados solos que el parser no pudo completar con seguridad.
 class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({super.key});
 

@@ -1,59 +1,54 @@
 # Moni
 
-App personal para registrar ingresos y gastos. Los movimientos de BCP y Yape se
-registran solos leyendo tus correos, y también puedes agregarlos a mano.
+App personal para registrar ingresos y gastos. Los movimientos de Interbank (Plin
+enviado y recibido, compras con tarjeta, transferencias y retiros) se registran solos
+leyendo las notificaciones del celular, y también puedes agregarlos a mano.
 
 ## Cómo funciona
 
 ```
- Gmail                       Google Apps Script               Supabase (Postgres)            App Flutter
- ─────                       ──────────────────               ───────────────────            ───────────
- Correo BCP / Yape  ──►  Filtro pone etiqueta "moni"
-                         Al sincronizar: lee lo     ──RPC──►  ingest_email_transaction  ◄──realtime──  Inicio, Movimientos
-                         nuevo y lo convierte en              - valida token                          Análisis, Ajustes
-                         movimiento (Parsers.js)              - evita duplicados                      Botón "Sincronizar"
-                              ▲                               - aplica reglas de categoría                  │
-                              └──────────────────── aplicación web (doPost) ◄───────────────────────────────┘
+ App Interbank            Moni (Android)                      Supabase (Postgres)          App Flutter
+ ─────────────            ──────────────                      ───────────────────          ───────────
+ Notificación  ──────►  MoniNotificationListener                                           Inicio, Movimientos
+ "Enviaste S/ 20          guarda solo las de Interbank                                     Análisis, Ajustes
+  a Juan con Plin"        en una cola del teléfono                                              ▲
+                               │                                                                 │
+                               ▼  al abrir la app o tocar Sincronizar                           │
+                          interbank_notification_parser ──RPC──► ingest_notification_  ──realtime┘
+                          (gasto o ingreso, monto,                transaction
+                           persona o comercio)                    - evita duplicados
+                                                                  - aplica reglas de categoría
 ```
 
-1. **Un filtro de Gmail** marca con la etiqueta `moni` los correos de BCP y Yape.
-2. Cuando presionas **Sincronizar** en la app y confirmas, la app llama al **script de
-   Google Apps Script** (publicado como aplicación web). El script lee los correos
-   nuevos con esa etiqueta desde la última sincronización y extrae tipo (ingreso o
-   gasto), monto, moneda y contraparte. Ya no corre solo cada 5 minutos.
-3. El script llama a una función de **Supabase** que guarda el movimiento. El id del
-   correo evita duplicados, y tus reglas asignan la categoría automáticamente.
-4. **La app** muestra el movimiento al instante (Supabase Realtime). Lo que el parser
-   no entendió con seguridad aparece en **Por revisar**.
-5. Cuando corriges la categoría de un movimiento que llegó por correo, puedes marcar
+1. Interbank manda una notificación cada vez que envías o recibes un Plin (desde
+   S/ 1), pagas con tarjeta o haces una transferencia.
+2. Con el permiso **Acceso a notificaciones**, Android mantiene vivo el servicio de
+   Moni aunque la app esté cerrada. El servicio guarda en el teléfono las
+   notificaciones de Interbank y descarta las de otras apps.
+3. Cuando abres Moni o tocas **Sincronizar**, la app convierte cada notificación en
+   un movimiento (tipo, monto, moneda, persona o comercio) y lo sube a Supabase. El
+   id de la notificación evita duplicados y tus reglas asignan la categoría.
+4. Lo que el parser no entendió con seguridad (sin nombre, o con frases de gasto e
+   ingreso a la vez) aparece en **Por revisar**. Los avisos que no son movimientos
+   (códigos, promociones, operaciones rechazadas) se ignoran.
+5. Cuando corriges la categoría de un movimiento que llegó solo, puedes marcar
    **Usar siempre esta categoría** y la app crea una regla para los siguientes.
 
-Los correos que el parser no entiende quedan con la etiqueta `moni/error` en Gmail
-para que los veas y ajustes el parser.
+Sin internet no se pierde nada: lo que no se pudo subir queda en la cola del
+teléfono hasta la próxima vez.
 
-## Por qué esta arquitectura
-
-| Opción | Costo | Problema |
-|---|---|---|
-| **Apps Script + Supabase (elegida)** | $0 | Ninguno relevante para uso personal |
-| La app lee Gmail directamente | $0 | Solo sincroniza con la app abierta. Gmail es un permiso "restringido" y Google exige verificación o renovar el acceso seguido |
-| Firebase + Cloud Functions | $0–1 | Las funciones programadas requieren el plan Blaze con tarjeta |
-| Servidor propio (VPS) | ~$5/mes | Tienes que mantenerlo, actualizarlo y asegurarlo |
-
-Apps Script corre dentro de tu propia cuenta de Google. No hace falta registrar una
-app OAuth ni pasar verificación, y tus correos no salen de Google: solo se envían a
-Supabase los datos del movimiento (monto, contraparte, asunto), no el cuerpo del correo.
+Antes Moni leía los correos de BCP y Yape con Google Apps Script. Esa ruta ya no se
+usa en la app, pero el código sigue en el repo (ver [Correos (desactivado)](#correos-desactivado)).
 
 ## Costos (uso personal)
 
 | Pieza | Plan | Costo | Límites relevantes |
 |---|---|---|---|
-| Supabase | Free | $0 | 500 MB de base de datos (cientos de miles de movimientos). Se pausa tras 7 días sin actividad: el script hace un ping diario para evitarlo. Sin backups automáticos |
-| Google Apps Script | Cuenta gmail.com | $0 | 90 min/día de triggers. Cada ejecución tarda unos segundos, así que se usa una fracción mínima |
+| Supabase | Free | $0 | 500 MB de base de datos (cientos de miles de movimientos). Se pausa tras 7 días sin actividad: abrir la app cuenta como actividad. Sin backups automáticos |
 | App en Android | APK instalado directo | $0 | Google Play cuesta $25 una vez, pero no es necesario |
-| App en iPhone | Cuenta Apple gratuita | $0 | Hay que reinstalar desde Xcode cada 7 días. Para evitarlo: Apple Developer, $99/año |
 
-**Total: $0 al mes en Android.**
+**Total: $0 al mes.** Leer notificaciones solo es posible en Android: en iPhone la app
+funciona, pero los movimientos se agregan a mano.
 
 ## Estructura
 
@@ -61,22 +56,23 @@ Supabase los datos del movimiento (monto, contraparte, asunto), no el cuerpo del
 Moni/
 ├── backend/supabase/migrations/
 │   ├── 0001_init.sql                  Tablas, seguridad (RLS) y funciones
-│   └── 0002_categories_and_rules.sql  Aplicar reglas a movimientos anteriores
-├── ingestion/gmail-apps-script/
-│   ├── Code.js            Aplicación web (sincronizar), lectura de Gmail y envío a Supabase
-│   ├── Parsers.js         Correo → movimiento (sin dependencias de Google)
-│   ├── appsscript.json    Manifiesto (zona horaria Lima)
-│   └── test/              Tests del parser: node --test
-└── moni_mobile/           App Flutter
+│   ├── 0002_categories_and_rules.sql  Aplicar reglas a movimientos anteriores
+│   └── 0003_notification_source.sql   Función para subir movimientos desde notificaciones
+├── ingestion/gmail-apps-script/       Lectura de correos (desactivada, se conserva)
+└── moni_mobile/                       App Flutter
+    ├── android/.../moni_mobile/
+    │   ├── MoniNotificationListener.kt  Captura las notificaciones de Interbank
+    │   └── NotificationQueue.kt         Cola local y últimas capturadas
     └── lib/
         ├── core/          Configuración, tema, formato de dinero
         └── features/
             ├── auth/          Inicio de sesión
             ├── categories/    Administrar categorías y reglas
+            ├── notifications/ Parser de Interbank, subida a Supabase, pantalla de capturadas
             ├── settings/      Pestaña Ajustes
             ├── shell/         Barra de navegación inferior
             ├── stats/         Pestaña Análisis (gráficos)
-            ├── sync/          Botón "Sincronizar" y llamada al script
+            ├── sync/          Botón y tarjeta "Sincronizar"
             └── transactions/  Modelos, repositorio, providers (Riverpod), Inicio y Movimientos
 ```
 
@@ -87,20 +83,129 @@ Moni/
 1. Crea una cuenta en [supabase.com](https://supabase.com) y un proyecto nuevo.
    Región: **South America (São Paulo)**, la más cercana a Lima.
 2. Abre **SQL Editor** y ejecuta, en este orden, el contenido de cada archivo de
-   `backend/supabase/migrations/`: primero `0001_init.sql` y luego
-   `0002_categories_and_rules.sql`. Si ya habías ejecutado `0001`, ejecuta solo `0002`.
+   `backend/supabase/migrations/`: `0001_init.sql`, `0002_categories_and_rules.sql` y
+   `0003_notification_source.sql`. Si ya habías ejecutado alguno, sigue desde el siguiente.
 3. En **Authentication > Users > Add user**, crea tu usuario con correo y contraseña
    y marca *Auto Confirm User*.
 4. En **Authentication > Sign In / Providers**, desactiva *Allow new users to sign up*.
    Así nadie más puede crear cuenta en tu proyecto.
 5. En **Project Settings > API Keys**, copia la *Project URL* y la *publishable key*.
-6. En **SQL Editor**, genera el token del script (cámbialo por tu correo):
+
+### 2. App
+
+```powershell
+cd moni_mobile
+copy config.example.json config.json   # completa SUPABASE_URL y SUPABASE_KEY
+flutter run --dart-define-from-file=config.json
+```
+
+Para instalarla en tu Android sin la PC:
+
+```powershell
+flutter build apk --release --dart-define-from-file=config.json
+# El APK queda en build\app\outputs\flutter-apk\app-release.apk
+```
+
+`config.json` está en `.gitignore`. La publishable key se puede incluir en la app
+porque la protección real la dan las políticas RLS: sin iniciar sesión no se puede
+leer nada.
+
+### 3. Notificaciones de Interbank
+
+1. En la app de Interbank, revisa que tengas activas las notificaciones de Plin y las
+   alertas de consumo.
+2. En Moni: **Ajustes > Interbank > Leer notificaciones** y activa Moni.
+   Si Android lo muestra como "Ajuste restringido" (APK instalado fuera de Play Store):
+   **Ajustes > Apps > Moni > ⋮ > Permitir ajustes restringidos** y vuelve a intentarlo.
+3. Algunos celulares (Xiaomi, Huawei, Samsung con ahorro de batería) cierran servicios en
+   segundo plano. Si dejan de llegar movimientos, en **Ajustes > Apps > Moni > Batería**
+   elige *Sin restricciones*.
+
+La app tiene cuatro secciones en la barra inferior:
+
+- **Inicio:** balance del mes, aviso de pendientes, estado de Interbank, top gastos y recientes.
+- **Movimientos:** lista completa del mes por día, con búsqueda y filtro gastos/ingresos.
+- **Análisis:** gráfico por categoría (gastos o ingresos), gasto por día, mayor gasto
+  y comparación de los últimos 6 meses.
+- **Ajustes:** leer notificaciones, sincronizar, por revisar, notificaciones capturadas,
+  categorías y reglas, cerrar sesión.
+
+## Ajustar el parser con notificaciones reales
+
+Las frases de `interbank_notification_parser.dart` se basan en formatos típicos de
+alertas bancarias peruanas, **no en notificaciones reales de Interbank**. Para afinarlas:
+
+1. Haz o recibe un Plin, y abre **Ajustes > Notificaciones capturadas**. Ahí ves las
+   últimas 40 notificaciones de Interbank y cómo las entendió Moni.
+2. Toca una para copiar su texto (tapa números de cuenta) y agrégala como caso en
+   `moni_mobile/test/interbank_notification_parser_test.dart`.
+3. Ajusta `_incomeRe`, `_expenseRe` o `_ignoreRe` hasta que pase `flutter test`.
+
+Si una notificación no se entendió, no se subió, pero sigue en esa lista. Cuando
+corrijas el parser, regístrala a mano.
+
+## Datos de prueba
+
+Para ver la app con contenido antes de recibir notificaciones:
+
+1. Abre `backend/supabase/seed/demo_data.sql` y cambia `tu@correo.com` por el correo
+   de tu usuario de Supabase.
+2. Ejecútalo en **SQL Editor**. Crea unos 135 movimientos de los últimos 3 meses,
+   3 pendientes de revisar y 3 reglas de ejemplo.
+3. Para borrarlos, ejecuta `backend/supabase/seed/demo_cleanup.sql`. Solo borra los
+   movimientos de prueba; los tuyos no se tocan.
+
+## Categorías y reglas
+
+Desde **Ajustes > Categorías y reglas**:
+
+- **Gastos / Ingresos:** crea, renombra, cambia ícono y color, o elimina categorías.
+  Al eliminar una, sus movimientos quedan sin categoría y sus reglas se borran.
+- **Reglas:** "si el comercio o la descripción contiene X, usar la categoría Y".
+  Se aplican solas a los movimientos nuevos. Gana la regla con el texto más largo, y una
+  regla solo aplica a movimientos del mismo tipo que su categoría.
+- **Aplicar a anteriores:** al crear una regla, o desde el menú de cada regla, la app
+  te dice cuántos movimientos ya registrados cambiarían y te pide confirmar.
+
+También puedes crear una regla al corregir un movimiento que llegó solo,
+marcando **Usar siempre esta categoría**.
+
+## Seguridad
+
+- **RLS** en todas las tablas: cada usuario solo ve sus datos.
+- Moni solo guarda notificaciones de la app de Interbank; las de otras apps se descartan
+  sin guardarse. Las capturadas quedan en el teléfono y a Supabase solo se sube el
+  movimiento (monto, persona o comercio y el texto de la notificación).
+- Ninguna clave está en el código: la app las recibe con `--dart-define`.
+
+## Backups
+
+El plan gratuito no hace backups automáticos. Una vez al mes, en Supabase entra a
+**Table Editor > transactions > Export to CSV**.
+
+## Pendiente
+
+- Probar el parser con notificaciones reales de Interbank.
+- Presupuestos por categoría y alertas.
+
+## Correos (desactivado)
+
+La app ya no usa esta ruta, pero el código sigue en `ingestion/gmail-apps-script/` y
+`moni_mobile/lib/features/sync/email_sync.dart`. Los movimientos que ya llegaron por
+correo se conservan. Si tenías el script configurado, puedes borrar sus triggers en
+Apps Script (**Activadores**) y revocar su token:
+`delete from public.ingest_tokens where label = 'apps-script';`
+
+Para volver a usarla hay que conectar otra vez `email_sync.dart` al botón Sincronizar
+(`sync_ui.dart` en el commit `76d924d`) y configurar el script:
+
+1. Genera el token del script en **SQL Editor** (cámbialo por tu correo):
    ```sql
    select public.admin_create_ingest_token('tu@correo.com', 'apps-script');
    ```
    Guarda el resultado. Solo se muestra esta vez, y en la base solo queda su hash.
 
-### 2. Filtro de Gmail
+### Filtro de Gmail
 
 1. Abre un correo real de BCP (una constancia o alerta de consumo) y uno de Yape, y
    anota la dirección del remitente.
@@ -109,7 +214,7 @@ Moni/
 3. Acción: **Aplicar la etiqueta** `moni` (créala) y marca **Aplicar también a las
    conversaciones que coinciden** para etiquetar los correos anteriores.
 
-### 3. Google Apps Script
+### Google Apps Script
 
 1. Entra a [script.google.com](https://script.google.com) con la misma cuenta de Gmail
    y crea un proyecto llamado *Moni*.
@@ -119,7 +224,7 @@ Moni/
    `appsscript.json`. En **Propiedades del script** agrega:
    - `SUPABASE_URL`: la Project URL
    - `SUPABASE_KEY`: la publishable key
-   - `MONI_INGEST_TOKEN`: el token del paso 1.6
+   - `MONI_INGEST_TOKEN`: el token del paso anterior
    - `MONI_ALLOWED_EMAIL`: el correo de tu usuario de Supabase (con el que entras a la app)
 4. Elige la función `setup` y presiona **Ejecutar**. Google te pedirá permisos: como
    el script es tuyo, verás "Google no verificó esta app"; entra a *Configuración
@@ -140,53 +245,7 @@ Si prefieres volver a la lectura automática cada 5 minutos, ejecuta `enableAuto
 Alternativa para editar desde tu PC: [clasp](https://github.com/google/clasp)
 (`npm i -g @google/clasp`, `clasp login`, `clasp create`, `clasp push`).
 
-### 4. App
-
-```powershell
-cd moni_mobile
-copy config.example.json config.json   # completa URL, publishable key y MONI_SYNC_URL
-flutter run --dart-define-from-file=config.json
-```
-
-`MONI_SYNC_URL` es la URL `/exec` del paso 3.5. Sin ella la app funciona igual, pero
-el botón **Sincronizar** te avisará que falta configurarla.
-
-La app tiene cuatro secciones en la barra inferior:
-
-- **Inicio:** balance del mes, aviso de pendientes, sincronización, top gastos y recientes.
-- **Movimientos:** lista completa del mes por día, con búsqueda y filtro gastos/ingresos.
-- **Análisis:** gráfico por categoría (gastos o ingresos), gasto por día, mayor gasto
-  y comparación de los últimos 6 meses.
-- **Ajustes:** sincronizar correos, por revisar, categorías y reglas, cerrar sesión.
-
-Para instalarla en tu Android sin la PC:
-
-```powershell
-flutter build apk --release --dart-define-from-file=config.json
-# El APK queda en build\app\outputs\flutter-apk\app-release.apk
-```
-
-`config.json` está en `.gitignore`. La publishable key se puede incluir en la app
-porque la protección real la dan las políticas RLS: sin iniciar sesión no se puede
-leer nada.
-
-## Yapeos recibidos (notificaciones de Android)
-
-Yape solo manda correo cuando tú yapeas. Los yapeos que recibes llegan como
-notificación, así que Moni los lee del celular:
-
-1. En Supabase, ejecuta `backend/supabase/migrations/0003_notification_source.sql`.
-2. En la app: **Ajustes > Yapeos recibidos > Leer notificaciones de Yape** y activa Moni.
-   Si Android lo muestra como "Ajuste restringido" (APK instalado fuera de Play Store):
-   **Ajustes > Apps > Moni > ⋮ > Permitir ajustes restringidos** y vuelve a intentarlo.
-3. Desde ahí, cada yapeo recibido se guarda en el teléfono y se sube al abrir la app
-   o al sincronizar, como **ingreso**, sin duplicarse.
-
-Solo se guardan las notificaciones de Yape, y solo se suben las de dinero recibido.
-El parser está en `moni_mobile/lib/features/notifications/yape_notification_parser.dart`
-y sus tests en `moni_mobile/test/yape_notification_parser_test.dart`.
-
-## Ajustar el parser con tus correos reales
+### Parser de correos
 
 Las reglas de `Parsers.js` se basan en formatos típicos de correos bancarios peruanos,
 **no en tus correos reales**. Para afinarlas:
@@ -197,49 +256,3 @@ Las reglas de `Parsers.js` se basan en formatos típicos de correos bancarios pe
    `node --test`, y vuelve a pegar `Parsers.js` en Apps Script.
 
 Los correos con la etiqueta `moni/error` son los primeros que hay que revisar.
-
-## Datos de prueba
-
-Para ver la app con contenido antes de conectar tus correos:
-
-1. Abre `backend/supabase/seed/demo_data.sql` y cambia `tu@correo.com` por el correo
-   de tu usuario de Supabase.
-2. Ejecútalo en **SQL Editor**. Crea unos 135 movimientos de los últimos 3 meses,
-   3 pendientes de revisar y 3 reglas de ejemplo.
-3. Para borrarlos, ejecuta `backend/supabase/seed/demo_cleanup.sql`. Solo borra los
-   movimientos de prueba; los tuyos no se tocan.
-
-## Categorías y reglas
-
-Desde **Ajustes > Categorías y reglas**:
-
-- **Gastos / Ingresos:** crea, renombra, cambia ícono y color, o elimina categorías.
-  Al eliminar una, sus movimientos quedan sin categoría y sus reglas se borran.
-- **Reglas:** "si el comercio o la descripción contiene X, usar la categoría Y".
-  Se aplican solas a los correos nuevos. Gana la regla con el texto más largo, y una
-  regla solo aplica a movimientos del mismo tipo que su categoría.
-- **Aplicar a anteriores:** al crear una regla, o desde el menú de cada regla, la app
-  te dice cuántos movimientos ya registrados cambiarían y te pide confirmar.
-
-También puedes crear una regla al corregir un movimiento que llegó por correo,
-marcando **Usar siempre esta categoría**.
-
-## Seguridad
-
-- **RLS** en todas las tablas: cada usuario solo ve sus datos.
-- El script **solo puede insertar** movimientos, no leer. Usa un token propio cuyo
-  hash está en `ingest_tokens`, una tabla a la que la app no tiene acceso.
-- Para revocar el token del script: `delete from public.ingest_tokens where label = 'apps-script';`
-- Ninguna clave está en el código: la app las recibe con `--dart-define` y el script
-  las lee de las propiedades del script.
-
-## Backups
-
-El plan gratuito no hace backups automáticos. Una vez al mes, en Supabase entra a
-**Table Editor > transactions > Export to CSV**.
-
-## Pendiente
-
-- Probar el parser con correos reales de BCP y Yape.
-- Importar el estado de cuenta mensual de BCP para conciliar.
-- Presupuestos por categoría y alertas.

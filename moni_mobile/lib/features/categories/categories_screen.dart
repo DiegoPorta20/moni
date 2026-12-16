@@ -131,7 +131,7 @@ class _RuleList extends ConsumerWidget {
       context,
       '¿Eliminar la regla «${rule.pattern}»?',
       'Los movimientos ya categorizados no cambian. '
-          'Los nuevos correos ya no usarán esta regla.',
+          'Los movimientos nuevos ya no usarán esta regla.',
     );
     if (!ok) return;
     try {
@@ -157,7 +157,7 @@ class _RuleList extends ConsumerWidget {
             icon: Icons.auto_fix_high_outlined,
             message: 'Aún no tienes reglas.\n\n'
                 'Crea una aquí, o marca «Usar siempre esta categoría» '
-                'al corregir un movimiento que llegó por correo.',
+                'al corregir un movimiento que llegó solo.',
           );
         }
         return ListView(

@@ -269,7 +269,7 @@ class ReviewBanner extends ConsumerWidget {
             style: TextStyle(
                 color: scheme.onTertiaryContainer, fontWeight: FontWeight.w600),
           ),
-          subtitle: Text('Llegaron por correo con datos incompletos',
+          subtitle: Text('Llegaron con datos incompletos',
               style: TextStyle(color: scheme.onTertiaryContainer)),
           trailing: Icon(Icons.chevron_right, color: scheme.onTertiaryContainer),
           onTap: () => Navigator.of(context).push(

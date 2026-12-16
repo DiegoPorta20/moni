@@ -158,7 +158,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final categories = (ref.watch(categoriesProvider).value ?? const <Category>[])
         .where((c) => c.type == _type)
         .toList();
-    // Llegó solo (por correo o por notificación de Yape), no a mano.
+    // Llegó solo (por notificación de Interbank, o por correo antes), no a mano.
     final fromEmail = tx != null && tx.source != TxSource.manual;
     final fromNotification = tx?.source == TxSource.notification;
 
@@ -190,7 +190,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       ? Icons.notifications_none
                       : Icons.mail_outline),
                   title: Text(fromNotification
-                      ? 'Detectado por notificación de Yape'
+                      ? 'Detectado por notificación'
                       : 'Detectado por correo'),
                   subtitle: Text(tx.rawSubject!),
                 ),
@@ -308,7 +308,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 title: const Text('Usar siempre esta categoría'),
                 subtitle: Text(_rulePattern.isEmpty
                     ? 'Escribe un comercio o descripción'
-                    : 'Para correos que mencionen «$_rulePattern»'),
+                    : 'Para movimientos que mencionen «$_rulePattern»'),
               ),
             ],
             const SizedBox(height: 24),
